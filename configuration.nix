@@ -7,13 +7,36 @@
 
   system.stateVersion = "26.11";
 
+  time.timeZone = "Europe/Berlin";
+
   networking.hostName = "meshtastic-pi";
 
-  # DHCP on Ethernet and Wi-Fi via NetworkManager; `nmtui` on the HDMI console
-  # joins a Wi-Fi network.
+  # DHCP on Ethernet and Wi-Fi via NetworkManager. Declarative Wi-Fi profiles
+  # are written to /run/NetworkManager/system-connections at boot (works with
+  # the read-only SD card); the PSK comes from wifi.env via $WIFI_PSK.
   networking.networkmanager = {
     enable = true;
     wifi.powersave = false;
+    ensureProfiles = {
+      environmentFiles = [ ./wifi.env ];
+      profiles.kiwifi3 = {
+        connection = {
+          id = "KIWIFI3";
+          type = "wifi";
+          autoconnect = true;
+        };
+        wifi = {
+          mode = "infrastructure";
+          ssid = "KIWIFI3";
+        };
+        wifi-security = {
+          key-mgmt = "wpa-psk";
+          psk = "$WIFI_PSK";
+        };
+        ipv4.method = "auto";
+        ipv6.method = "auto";
+      };
+    };
   };
 
   # The nixos-hardware raspberry-pi-3 profile provides the downstream kernel,
@@ -31,7 +54,9 @@
   # The pinned Raspberry Pi kernel builds no compatible ZFS module.
   boot.supportedFilesystems.zfs = lib.mkForce false;
 
-  # Console login on HDMI; change with `passwd` after first boot.
+  # Console login on HDMI (root / nixos). Because /etc lives in RAM this is
+  # reset every boot; to make it declarative set `users.mutableUsers = false`
+  # and `users.users.root.hashedPassword = "$6$..."` instead.
   users.users.root.initialPassword = "nixos";
 
   # ---------------------------------------------------------------------------

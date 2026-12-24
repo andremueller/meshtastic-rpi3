@@ -13,7 +13,8 @@ Aarch64 NixOS SD-card image for a Raspberry Pi 3B+ with:
 | Path | Purpose |
 |---|---|
 | `flake.nix`, `flake.lock` | NixOS 26.11 + nixos-hardware Raspberry Pi 3 profile |
-| `configuration.nix` | base system (DHCP, HDMI terminal, read-only SD) |
+| `configuration.nix` | base system (DHCP, HDMI terminal, read-only SD, timezone, Wi-Fi profile) |
+| `wifi.env` | `WIFI_PSK=...` used by the declarative `KIWIFI3` Wi-Fi profile (must be tracked by git for flake builds; embedded in the image's Nix store) |
 | `meshtastic.nix` | optional Meshtastic daemon + CLI module (not imported by default) |
 | `build.sh` | builds the image in an aarch64 Linux podman container |
 | `flash.sh` | streams the image to a macOS disk device |
@@ -106,8 +107,10 @@ Because the SD card is read-only:
   `passwd`);
 - `nixos-rebuild` is not available on the Pi (`nix.enable = false`,
   `system.switch.enable = false`);
-- to change the root password, timezone, Wi-Fi networks declaratively, or
-  packages, edit `configuration.nix`, run `make`, and reflash;
+- timezone (`time.timeZone`), Wi-Fi (`networking.networkmanager.ensureProfiles`
+  with PSK from `wifi.env`), root password (`users.users.root.hashedPassword`)
+  and packages are set declaratively in `configuration.nix`; edit, run `make`,
+  and reflash;
 - the root password reverts to the configured `users.users.root.initialPassword`
   every boot.
 

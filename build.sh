@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 # Nix flakes only see files tracked by git in a git checkout.
-git add -- flake.nix flake.lock configuration.nix meshtastic.nix 2>/dev/null || true
+git add -- flake.nix flake.lock configuration.nix meshtastic.nix wifi.env 2>/dev/null || true
 
 CONTAINER=nixbuild
 NIX_IMAGE=docker.io/nixos/nix:latest
