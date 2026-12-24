@@ -1,0 +1,131 @@
+# NixOS image for Raspberry Pi 3B+ (meshtastic-pi)
+
+Aarch64 NixOS SD-card image for a Raspberry Pi 3B+ with:
+
+- DHCP on Ethernet/Wi-Fi (NetworkManager)
+- terminal/login on HDMI (`console=tty0`, VC4 KMS + framebuffer console)
+- **read-only SD card**: `/` is a RAM `tmpfs`, the ext4 partition is mounted
+  read-only at `/mnt/sd`, only `/nix/store` is bind-mounted read-only
+- optional `meshtastic` module (Mesh daemon + CLI, LAN TCP API on 4403)
+
+## Layout
+
+| Path | Purpose |
+|---|---|
+| `flake.nix`, `flake.lock` | NixOS 26.11 + nixos-hardware Raspberry Pi 3 profile |
+| `configuration.nix` | base system (DHCP, HDMI terminal, read-only SD) |
+| `meshtastic.nix` | optional Meshtastic daemon + CLI module (not imported by default) |
+| `build.sh` | builds the image in an aarch64 Linux podman container |
+| `flash.sh` | streams the image to a macOS disk device |
+| `Makefile` | `make`, `make update`, `make flash DEVICE=...`, `make clean` |
+| `images/` | build output (git-ignored) |
+
+## Requirements (macOS, Apple Silicon)
+
+- `podman` with a podman machine (`build.sh` starts it if needed; ~10 GB free
+  in the VM's disk for the Nix store)
+- `zstd` (`brew install zstd`) for flashing
+- `git` (Nix flakes only see files tracked by git; `build.sh` stages the
+  config files automatically)
+- microSD card of at least 4 GB (image is 3.42 GiB raw, 1.4 GiB compressed)
+
+## Build / update
+
+```sh
+make            # build images/nixos-meshtastic-pi3.img.zst (alias: make build)
+make update     # nix flake update (nixpkgs + nixos-hardware), then rebuild
+make clean      # remove images/
+```
+
+`images/nixos-meshtastic-pi3.img.zst` is written on every build. The image is
+self-contained and immutable; "updating" means rebuilding and reflashing.
+
+Use the cached mainline NixOS kernel (`pkgs.linuxPackages`), not the
+nixos-hardware downstream RPi kernel (which is not binary-cached and compiles
+for ~20 minutes). Pi 3B+ Ethernet, Wi-Fi, HDMI/VC4 and USB work on mainline.
+The nixos-hardware profile still supplies the firmware partition, declarative
+`config.txt`, VC4 overlay and kernel params.
+
+## Flash the SD card
+
+Find the card's whole-disk device first:
+
+```sh
+diskutil list
+```
+
+Use the **whole disk** (e.g. `/dev/disk4`), never a partition (`/dev/disk4s1`).
+Unmount it first (`diskutil unmountDisk /dev/disk4`).
+
+### Option A: `flash.sh` / `make flash` (streaming, no extra disk space)
+
+```sh
+./flash.sh images/nixos-meshtastic-pi3.img.zst /dev/disk4
+# or
+make flash DEVICE=/dev/disk4
+```
+
+The script prints `diskutil info`, requires typing `YES`, unmounts the disk and
+streams `zstd -dc` into `/dev/rdiskN` with `sudo dd bs=4m`. Needs `zstd`
+(Homebrew). To do it manually:
+
+```sh
+diskutil unmountDisk /dev/disk4
+zstd -dc images/nixos-meshtastic-pi3.img.zst | sudo dd of=/dev/rdisk4 bs=4m
+sync
+diskutil eject /dev/disk4
+```
+
+### Option B: Balena Etcher (GUI)
+
+Etcher does not reliably accept `.img.zst` directly. Decompress first
+(needs ~3.5 GB free):
+
+```sh
+zstd -d images/nixos-meshtastic-pi3.img.zst -o nixos-meshtastic-pi3.img
+```
+
+Then in Etcher: **Flash from file** → select `nixos-meshtastic-pi3.img` →
+select the SD card → **Flash**. Verify the target device in Etcher before
+confirming; everything on it is erased.
+
+Other GUI tools that accept a raw `.img` (after decompression) work too:
+Raspberry Pi Imager ("Use custom image"), balenaEtcher, or `dd` above.
+
+## First boot
+
+1. Insert the card, connect Ethernet (optional) and an HDMI monitor; power up.
+2. Kernel boot logs and a login prompt appear on the HDMI terminal (`tty1`).
+3. Login as `root` with password `nixos`.
+4. Ethernet gets a DHCP lease automatically. For Wi-Fi, run `nmtui`.
+
+Because the SD card is read-only:
+
+- changes to `/etc`, `/var`, `/home`, `/root` live in RAM and are lost on
+  reboot (e.g. Wi-Fi profiles created with `nmtui`, a password changed with
+  `passwd`);
+- `nixos-rebuild` is not available on the Pi (`nix.enable = false`,
+  `system.switch.enable = false`);
+- to change the root password, timezone, Wi-Fi networks declaratively, or
+  packages, edit `configuration.nix`, run `make`, and reflash;
+- the root password reverts to the configured `users.users.root.initialPassword`
+  every boot.
+
+## Meshtastic (later)
+
+1. Uncomment `./meshtastic.nix` in `configuration.nix`.
+2. Set `services.meshtasticd.settings.Lora` to match your radio (module/pins);
+   `Lora.Module = "auto"` only works for auto-detectable hardware. Board
+   pinouts: <https://github.com/meshtastic/firmware/tree/develop/bin/config.d>
+3. `make`, then reflash.
+
+The daemon exposes the Meshtastic TCP API on port `4403` (firewall opened) and
+installs the `meshtastic` CLI, so LAN clients can run:
+
+```sh
+meshtastic --host <pi-ip> --info
+```
+
+Note: `/var` is in RAM, so anything meshtasticd writes under
+`/var/lib/meshtasticd` (generated node keys) is lost on reboot; configure a
+fixed identity in `settings` if it must stay stable.
