@@ -33,4 +33,6 @@ out=$(podman exec "$CONTAINER" "${NIX[@]}" build --no-link --print-out-paths \
   --option sandbox false "$ATTR" | tail -n 1)
 mkdir -p images
 podman cp "$CONTAINER:$out/sd-image/." images/
+# Nix store paths have epoch mtimes; stamp the host copy with the build time.
+touch images/*.img.zst
 ls -lh images/*.img.zst
