@@ -18,7 +18,7 @@ Aarch64 NixOS SD-card image for a Raspberry Pi 3B+ with:
 | `meshtastic.nix` | T-Echo Plus USB-to-TCP bridge (`meshtastic-serial2tcp`) + `meshtastic` CLI (imported by `configuration.nix`) |
 | `build.sh` | builds the image in an aarch64 Linux podman container |
 | `flash.sh` | streams the image to a macOS disk device |
-| `Makefile` | `make`, `make update`, `make flash DEVICE=...`, `make clean` |
+| `Makefile` | `make` (help), `make build`, `make update`, `make flash DEVICE=...`, `make clean` |
 | `images/` | build output (git-ignored) |
 
 ## Requirements (macOS, Apple Silicon)
@@ -33,7 +33,8 @@ Aarch64 NixOS SD-card image for a Raspberry Pi 3B+ with:
 ## Build / update
 
 ```sh
-make            # build images/nixos-meshtastic-pi3.img.zst (alias: make build)
+make help       # show targets (also the default when running bare `make`)
+make build      # build images/nixos-meshtastic-pi3.img.zst (alias: make image)
 make update     # nix flake update (nixpkgs + nixos-hardware), then rebuild
 make clean      # remove images/
 ```
@@ -110,8 +111,8 @@ Because the SD card is read-only:
   `system.switch.enable = false`);
 - timezone (`time.timeZone`), Wi-Fi (`networking.networkmanager.ensureProfiles`
   with PSK from `wifi.env`), root password (`users.users.root.hashedPassword`)
-  and packages are set declaratively in `configuration.nix`; edit, run `make`,
-  and reflash;
+  and packages are set declaratively in `configuration.nix`; edit, run
+  `make build`, and reflash;
 - the root password reverts to the configured `users.users.root.initialPassword`
   every boot.
 
