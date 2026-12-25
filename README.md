@@ -14,6 +14,7 @@ Aarch64 NixOS SD-card image for a Raspberry Pi 3B+ with:
 |---|---|
 | `flake.nix`, `flake.lock` | NixOS 26.11 + nixos-hardware Raspberry Pi 3 profile |
 | `configuration.nix` | base system (DHCP, HDMI terminal, read-only SD, timezone, Wi-Fi profile) |
+| `wifi.env.example` | template for the local `wifi.env` (`WIFI_PSK=...`) |
 | `wifi.env` | local-only, git-ignored secret (`WIFI_PSK=...`) for the declarative `KIWIFI3` Wi-Fi profile; `build.sh` stages it with `git add -f` only during a build and unstages it afterwards (the PSK is embedded in the image's Nix store) |
 | `meshtastic.nix` | T-Echo Plus USB-to-TCP bridge (`meshtastic-serial2tcp`) + `meshtastic` CLI (imported by `configuration.nix`) |
 | `build.sh` | builds the image in an aarch64 Linux podman container |
@@ -23,8 +24,8 @@ Aarch64 NixOS SD-card image for a Raspberry Pi 3B+ with:
 
 ## Requirements (macOS, Apple Silicon)
 
-- local `wifi.env` containing `WIFI_PSK=<wifi password>` (not in git; create it
-  with `printf 'WIFI_PSK=%s\n' 'your-password' > wifi.env && chmod 600 wifi.env`)
+- local `wifi.env` containing `WIFI_PSK=<wifi password>` (not in git; create from
+  the template: `cp wifi.env.example wifi.env && chmod 600 wifi.env`, then edit)
 - `podman` with a podman machine (`build.sh` starts it if needed; ~10 GB free
   in the VM's disk for the Nix store)
 - `zstd` (`brew install zstd`) for flashing

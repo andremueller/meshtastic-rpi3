@@ -11,7 +11,7 @@ git add -- flake.nix flake.lock configuration.nix meshtastic.nix 2>/dev/null || 
 # wifi.env is git-ignored (contains the Wi-Fi PSK) but configuration.nix needs
 # it. Stage it with -f just for the build and unstage it again on exit.
 if [[ ! -f wifi.env ]]; then
-  echo "error: wifi.env missing (create with: echo 'WIFI_PSK=...' > wifi.env)" >&2
+  echo "error: wifi.env missing (cp wifi.env.example wifi.env, then set WIFI_PSK=...)" >&2
   exit 1
 fi
 git add -f -- wifi.env
