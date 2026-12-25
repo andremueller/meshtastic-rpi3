@@ -2,7 +2,7 @@
 
 {
   imports = [
-    # ./meshtastic.nix # enable after the base image boots and a radio is attached
+    ./meshtastic.nix
   ];
 
   system.stateVersion = "26.11";

@@ -6,7 +6,7 @@ Aarch64 NixOS SD-card image for a Raspberry Pi 3B+ with:
 - terminal/login on HDMI (`console=tty0`, VC4 KMS + framebuffer console)
 - **read-only SD card**: `/` is a RAM `tmpfs`, the ext4 partition is mounted
   read-only at `/mnt/sd`, only `/nix/store` is bind-mounted read-only
-- optional `meshtastic` module (Mesh daemon + CLI, LAN TCP API on 4403)
+- `meshtastic` module: shares a LilyGo T-Echo Plus on USB with the LAN on TCP 4403
 
 ## Layout
 
@@ -15,7 +15,7 @@ Aarch64 NixOS SD-card image for a Raspberry Pi 3B+ with:
 | `flake.nix`, `flake.lock` | NixOS 26.11 + nixos-hardware Raspberry Pi 3 profile |
 | `configuration.nix` | base system (DHCP, HDMI terminal, read-only SD, timezone, Wi-Fi profile) |
 | `wifi.env` | `WIFI_PSK=...` used by the declarative `KIWIFI3` Wi-Fi profile (must be tracked by git for flake builds; embedded in the image's Nix store) |
-| `meshtastic.nix` | optional Meshtastic daemon + CLI module (not imported by default) |
+| `meshtastic.nix` | T-Echo Plus USB-to-TCP bridge (`meshtastic-serial2tcp`) + `meshtastic` CLI (imported by `configuration.nix`) |
 | `build.sh` | builds the image in an aarch64 Linux podman container |
 | `flash.sh` | streams the image to a macOS disk device |
 | `Makefile` | `make`, `make update`, `make flash DEVICE=...`, `make clean` |
@@ -28,7 +28,7 @@ Aarch64 NixOS SD-card image for a Raspberry Pi 3B+ with:
 - `zstd` (`brew install zstd`) for flashing
 - `git` (Nix flakes only see files tracked by git; `build.sh` stages the
   config files automatically)
-- microSD card of at least 4 GB (image is 3.42 GiB raw, 1.4 GiB compressed)
+- microSD card of at least 8 GB (image is 3.92 GiB raw, 1.6 GiB compressed)
 
 ## Build / update
 
@@ -98,7 +98,8 @@ Raspberry Pi Imager ("Use custom image"), balenaEtcher, or `dd` above.
 1. Insert the card, connect Ethernet (optional) and an HDMI monitor; power up.
 2. Kernel boot logs and a login prompt appear on the HDMI terminal (`tty1`).
 3. Login as `root` with password `nixos`.
-4. Ethernet gets a DHCP lease automatically. For Wi-Fi, run `nmtui`.
+4. Ethernet gets a DHCP lease automatically; the declarative `KIWIFI3` Wi-Fi
+   profile from `configuration.nix`/`wifi.env` also connects automatically.
 
 Because the SD card is read-only:
 
@@ -114,21 +115,42 @@ Because the SD card is read-only:
 - the root password reverts to the configured `users.users.root.initialPassword`
   every boot.
 
-## Meshtastic (later)
+## Meshtastic: LilyGo T-Echo Plus over USB
 
-1. Uncomment `./meshtastic.nix` in `configuration.nix`.
-2. Set `services.meshtasticd.settings.Lora` to match your radio (module/pins);
-   `Lora.Module = "auto"` only works for auto-detectable hardware. Board
-   pinouts: <https://github.com/meshtastic/firmware/tree/develop/bin/config.d>
-3. `make`, then reflash.
+The T-Echo Plus is a complete Meshtastic node (nRF52840 + SX1262); it runs the
+firmware itself and exposes the Meshtastic serial phone API over USB. It has
+no Wi-Fi, so `meshtastic.nix` installs
+[`go-meshtastic-serial2tcp`](https://github.com/skrashevich/go-meshtastic-serial2tcp)
+(v0.3.0, static aarch64 binary pinned by sha256) to share that serial port over
+TCP on the LAN. `meshtasticd` is **not** used — it drives a raw SPI/USB LoRa
+chip (e.g. MeshStick), not a finished node.
 
-The daemon exposes the Meshtastic TCP API on port `4403` (firewall opened) and
-installs the `meshtastic` CLI, so LAN clients can run:
+What the module sets up:
+
+- udev rule matching the T-Echo USB ID `239a:4405`: creates the stable symlink
+  `/dev/meshtastic-techo`, grants group `dialout` (0660), and sets
+  `ID_MM_DEVICE_IGNORE=1`.
+- `networking.modemmanager.enable = false` (NetworkManager enables ModemManager
+  by default, and it probes `ttyACM*` ports).
+- `meshtastic-serial2tcp` systemd service owned by the `meshtastic` user:
+  reads `/dev/meshtastic-techo` at 115200 baud, listens on `0.0.0.0:4403`,
+  mDNS disabled, restarts on failure and waits for the USB device.
+- Firewall opens TCP 4403; `meshtastic` CLI installed for local checks.
+
+LAN clients can then use the node:
 
 ```sh
 meshtastic --host <pi-ip> --info
 ```
 
-Note: `/var` is in RAM, so anything meshtasticd writes under
-`/var/lib/meshtasticd` (generated node keys) is lost on reboot; configure a
-fixed identity in `settings` if it must stay stable.
+Notes:
+
+- Node identity, channels and keys live on the T-Echo itself, so the read-only
+  SD card loses nothing; the bridge keeps no state.
+- Plug the T-Echo into the Pi with a data-capable USB cable. Check the link on
+  the Pi with `ls -l /dev/meshtastic-techo` and
+  `journalctl -u meshtastic-serial2tcp`.
+- If the T-Echo's USB ID differs, adjust `techoVendor`/`techoProduct` in
+  `meshtastic.nix` (verify with `lsusb`).
+- `meshtastic --port /dev/meshtastic-techo --info` works directly on the Pi
+  only while the bridge is stopped (the serial port has one owner).
