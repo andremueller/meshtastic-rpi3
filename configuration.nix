@@ -48,8 +48,20 @@
 
   # Use the mainline NixOS aarch64 kernel (cached by cache.nixos.org) instead
   # of the nixos-hardware downstream RPi kernel, which has to be compiled
-  # locally. Pi 3B+ Ethernet, Wi-Fi, HDMI/VC4 and USB work on mainline.
+  # locally.
   boot.kernelPackages = lib.mkForce pkgs.linuxPackages;
+
+  # The mainline dwc2 driver only matches compatible "brcm,bcm2835-usb", while
+  # the Raspberry Pi 3 firmware DTB labels the USB controller
+  # "brcm,bcm2708-usb". Without this overlay dwc2 never binds and the Pi has no
+  # USB at all (no keyboard, no USB Wi-Fi, no T-Echo): only boothub-less
+  # "raspberrypi-power ... sync_state() pending due to 3f980000.usb" in dmesg.
+  # The firmware dwc2 overlay rewrites the compatible and enables host mode.
+  # Setting the list replaces the nixos-hardware default, so keep vc4-kms-v3d.
+  hardware.raspberry-pi.configtxt.deviceTreeOverlays.all = [
+    { vc4-kms-v3d = { }; }
+    { dwc2.dr_mode = "host"; }
+  ];
 
   # The pinned Raspberry Pi kernel builds no compatible ZFS module.
   boot.supportedFilesystems.zfs = lib.mkForce false;
