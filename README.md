@@ -128,6 +128,96 @@ everything is detached/cleaned up on exit. The FAT firmware partition
 script; it can be mounted read-only on macOS from the attached image with
 `diskutil mount readOnly /dev/diskNs1` if needed.
 
+## Wi-Fi and USB Wi-Fi adapters (metal enclosure)
+
+The built-in Wi-Fi of the Pi 3B+ (`brcmfmac`) works, but a metal enclosure
+attenuates it heavily. An external USB Wi-Fi adapter is supported out of the
+box by this image: the mainline 6.18.70 kernel contains the drivers listed
+below as modules, `hardware.enableRedistributableFirmware = true` already
+installs the matching firmware (`rtw88/rtw8822b_fw.bin.zst`,
+`rtw88/rtw8821a_fw.bin.zst`, `mt7601u.bin.zst`, `rt2870.bin.zst`), udev
+autoloads them by USB ID, and NetworkManager manages the resulting `wl*`
+interface like the built-in one. No kernel options or out-of-tree drivers are
+needed.
+
+### Recommendations (≤ 20 €, external antenna, mainline Linux drivers)
+
+The Amazon short link `https://amzn.eu/d/0hJDmnw5` resolves to the
+**TP-Link Archer T3U Plus** (ASIN B0859M539M). Prices are approximate snapshots
+from German price comparisons (December 2026); check the USB ID/chipset before
+buying, as vendors sometimes revise hardware.
+
+| Adapter | Chipset / USB ID | Driver in this image | Bands / class | Antenna | Price approx. | Notes |
+|---|---|---|---|---|---|---|
+| **TP-Link Archer T3U Plus** (your link) | Realtek RTL8822BU, `2357:0138` | `rtw88_8822bu` (+ `rtw88_core`, `rtw88_usb`) | 2.4 + 5 GHz, AC1300 | 2 external | 16–19 € | Works with the in-kernel `rtw88` driver since kernel 6.12; USB 3.0 stick, runs at USB 2.0 speed on the Pi |
+| **TP-Link Archer T2U Plus** | Realtek RTL8821AU, `2357:0120` | `rtw88_8821au` | 2.4 + 5 GHz, AC600 | 1 × 5 dBi external | 14–17 € | Cheaper dual-band alternative; USB 2.0, fits the Pi's USB 2.0 ports |
+| **EDUP EP-MS8551** or generic MT7601U stick | MediaTek MT7601U, typically `148f:7601` | `mt7601u` | 2.4 GHz only, N150 | 6 dBi external | 9–12 € | Cheapest sensible option; managed mode only (no AP mode), 2.4 GHz has better wall/metal penetration |
+| **Generic Ralink RT5370** stick with RP-SMA antenna (e.g. Olimex MOD-WIFI-R5370-ANT) | Ralink RT5370, `148f:5370` | `rt2800usb` | 2.4 GHz only, N150 | external RP-SMA (replaceable) | 8–15 € | Very mature mainline driver; supports AP/monitor mode too; 2.4 GHz only |
+
+Recommendation:
+
+- Best match for the linked adapter: **Archer T3U Plus** — dual-band, two
+  external antennas, in-kernel `rtw88_8822bu`, under 20 €. On the Pi 3B+ the
+  USB 2.0 bus limits real throughput (roughly 100–200 Mbit/s); 5 GHz helps with
+  crowded 2.4 GHz air, 2.4 GHz helps with range through the metal enclosure.
+- Cheapest dual-band alternative: **Archer T2U Plus**.
+- Cheapest usable option if 2.4 GHz suffices: **MT7601U** or **RT5370** stick
+  with external antenna.
+
+Avoid adapters that need out-of-tree Realtek DKMS drivers (many cheap AC600 /
+AC1200 no-name sticks, e.g. RTL8188FU or Realtek Wi-Fi+Bluetooth combo chips):
+they are not part of this image's kernel and are fragile on NixOS/ARM.
+
+Practical notes for the metal enclosure:
+
+- Use a short USB extension cable and place the adapter/antenna outside the
+  enclosure; a stick plugged directly into the case is still shielded.
+- The Pi's USB ports share power and USB 2.0 bandwidth; use a good 5 V/2.5 A
+  supply (or a powered hub for high-power adapters). A USB 3.0 adapter such as
+  the T3U Plus negotiates USB 2.0 and works fine.
+- Verify the chipset after plugging in with `lsusb` and
+  `journalctl -k | grep -iE 'rtw|mt76|usb.*new'`; find the interface with
+  `ip -br link` / `nmcli device`.
+- NetworkManager treats both built-in and USB Wi-Fi as regular Wi-Fi devices.
+  The existing `KIWIFI3` profile is not bound to an interface, so it can use
+  either; to force the external adapter set
+  `connection.interface-name = "wlan1";` (name may vary, check first) inside
+  the profile, or disable the internal Wi-Fi in `config.txt` with
+  `dtoverlay=disable-wifi` once the USB adapter works.
+
+### Adding another Wi-Fi network (second SSID)
+
+Add another profile under `networking.networkmanager.ensureProfiles.profiles`
+in `configuration.nix` and its PSK to the local `wifi.env`:
+
+```nix
+# in wifi.env:  WIFI_PSK_ALT=your-other-password
+
+profiles.other = {
+  connection = {
+    id = "OTHER-SSID";
+    type = "wifi";
+    autoconnect = true;
+    # Optional: prefer this network over KIWIFI3:
+    # autoconnect-priority = 10;
+  };
+  wifi = {
+    mode = "infrastructure";
+    ssid = "OTHER-SSID";
+  };
+  wifi-security = {
+    key-mgmt = "wpa-psk";
+    psk = "$WIFI_PSK_ALT";
+  };
+  ipv4.method = "auto";
+  ipv6.method = "auto";
+};
+```
+
+`environmentFiles = [ ./wifi.env ]` already applies to all profiles; rebuild
+with `make build` and reflash. The PSK stays out of git (only `wifi.env` is
+ignored; `wifi.env.example` is the tracked template).
+
 ## First boot
 
 1. Insert the card, connect Ethernet (optional) and an HDMI monitor; power up.
