@@ -19,16 +19,17 @@ Aarch64 NixOS SD-card image for a Raspberry Pi 3B+ with:
 | `meshtastic.nix` | T-Echo Plus USB-to-TCP bridge (`meshtastic-serial2tcp`) + `meshtastic` CLI (imported by `configuration.nix`) |
 | `build.sh` | builds the image in an aarch64 Linux podman container |
 | `flash.sh` | streams the image to a macOS disk device |
-| `Makefile` | `make` (help), `make build`, `make update`, `make flash DEVICE=...`, `make clean` |
+| `inspect.sh` | attaches the image read-only and opens `debugfs` on its ext4 partition |
+| `Makefile` | `make` (help), `make prerequisites`, `make build`, `make update`, `make inspect`, `make flash DEVICE=...`, `make clean` |
 | `images/` | build output (git-ignored) |
 
 ## Requirements (macOS, Apple Silicon)
 
 - local `wifi.env` containing `WIFI_PSK=<wifi password>` (not in git; create from
   the template: `cp wifi.env.example wifi.env && chmod 600 wifi.env`, then edit)
-- `podman` with a podman machine (`build.sh` starts it if needed; ~10 GB free
-  in the VM's disk for the Nix store)
-- `zstd` (`brew install zstd`) for flashing
+- Homebrew packages `podman`, `zstd`, `e2fsprogs`: run `make prerequisites`
+  (alias `make prepare`) to install missing ones; `build.sh` starts the podman
+  machine if needed (~10 GB free in the VM's disk for the Nix store)
 - `git` (Nix flakes only see files tracked by git; `build.sh` stages the
   config files automatically and stages/unstages the ignored `wifi.env` only
   during the build)
@@ -37,10 +38,11 @@ Aarch64 NixOS SD-card image for a Raspberry Pi 3B+ with:
 ## Build / update
 
 ```sh
-make help       # show targets (also the default when running bare `make`)
-make build      # build images/nixos-meshtastic-pi3.img.zst (alias: make image)
-make update     # nix flake update (nixpkgs + nixos-hardware), then rebuild
-make clean      # remove images/
+make help            # show targets (also the default when running bare `make`)
+make prerequisites   # install missing Homebrew packages (podman, zstd, e2fsprogs)
+make build           # build images/nixos-meshtastic-pi3.img.zst (alias: make image)
+make update          # nix flake update (nixpkgs + nixos-hardware), then rebuild
+make clean           # remove images/
 ```
 
 `images/nixos-meshtastic-pi3.img.zst` is written on every build. The image is
@@ -97,6 +99,34 @@ confirming; everything on it is erased.
 
 Other GUI tools that accept a raw `.img` (after decompression) work too:
 Raspberry Pi Imager ("Use custom image"), balenaEtcher, or `dd` above.
+
+## Inspect the image (read-only, no mount)
+
+macOS cannot mount ext4, so `make inspect` decompresses the image (about 4 GB
+temporary space), attaches it read-only (`diskutil image attach --readOnly
+--noMount`), and opens `e2fsprogs` `debugfs` directly on the ext4 partition:
+
+```sh
+make inspect
+```
+
+At the `debugfs:` prompt, for example:
+
+```text
+ls -l /
+ls -l /nix/store
+ls -l /boot
+dump /nix/store/<path> /tmp/file
+quit
+```
+
+The ext4 partition contains essentially `/nix/store` (`/etc`, `/var`, `/home`
+are generated at boot on tmpfs, so there is no `/etc/fstab` in the image).
+`debugfs` opens the partition read-only; the image file is never modified and
+everything is detached/cleaned up on exit. The FAT firmware partition
+(`FIRMWARE`, containing `config.txt` and `u-boot.bin`) is not mounted by the
+script; it can be mounted read-only on macOS from the attached image with
+`diskutil mount readOnly /dev/diskNs1` if needed.
 
 ## First boot
 
