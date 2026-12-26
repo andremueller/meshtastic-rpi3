@@ -136,6 +136,27 @@ script; it can be mounted read-only on macOS from the attached image with
 4. Ethernet gets a DHCP lease automatically; the declarative `KIWIFI3` Wi-Fi
    profile from `configuration.nix`/`wifi.env` also connects automatically.
 
+### SSH
+
+OpenSSH is enabled on port 22 with `PermitRootLogin = "yes"` and password
+authentication, using the same `root` / `nixos` credentials as the HDMI
+console (TCP 22 is opened in the firewall automatically):
+
+```sh
+ssh root@<pi-ip>
+```
+
+The SSH host keys are generated in RAM (`/etc/ssh` on tmpfs) at every boot, so
+the server host key changes after each reboot. Ignore/clear the known_hosts
+warning with:
+
+```sh
+ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@<pi-ip>
+```
+
+Change the root password declaratively (see below) for anything beyond a
+trusted LAN.
+
 Because the SD card is read-only:
 
 - changes to `/etc`, `/var`, `/home`, `/root` live in RAM and are lost on

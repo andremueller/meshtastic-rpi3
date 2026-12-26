@@ -54,10 +54,24 @@
   # The pinned Raspberry Pi kernel builds no compatible ZFS module.
   boot.supportedFilesystems.zfs = lib.mkForce false;
 
-  # Console login on HDMI (root / nixos). Because /etc lives in RAM this is
-  # reset every boot; to make it declarative set `users.mutableUsers = false`
-  # and `users.users.root.hashedPassword = "$6$..."` instead.
+  # Console login on HDMI and SSH login as root / nixos. Because /etc lives in
+  # RAM this is reset every boot; to make it declarative set
+  # `users.mutableUsers = false` and
+  # `users.users.root.hashedPassword = "$6$..."` instead.
   users.users.root.initialPassword = "nixos";
+
+  # SSH access for debugging/management. PermitRootLogin=yes is needed because
+  # the only account with a password is root; PasswordAuthentication defaults
+  # to true and port 22 is opened in the firewall (openFirewall = true).
+  # SSH host keys are generated in /etc/ssh (tmpfs) on every boot, so clients
+  # see a changed host key after each reboot.
+  services.openssh = {
+    enable = true;
+    settings = {
+      PermitRootLogin = "yes";
+      PasswordAuthentication = true;
+    };
+  };
 
   # ---------------------------------------------------------------------------
   # Read-only SD card
